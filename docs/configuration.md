@@ -12,6 +12,7 @@ Configuration file `/etc/uu/uu.conf` (run `uuctl restart` after editing):
 | `DNS_UPSTREAM` | empty | Upstream DNS servers (space-separated); empty = the system's current upstream |
 | `UPDATE_ON_START` | 1 | Check for and install plugin updates on start |
 | `UPDATE_WAIT` | 120 | Max seconds to wait for the update server on start; after that, start with the cached version |
+| `UPDATE_INTERVAL` | 6 | Hours between update checks while running (0 = only check on start). A new version is downloaded right away and switched to once no device is being accelerated |
 
 SN file `/etc/uu/factoryinfo`:
 

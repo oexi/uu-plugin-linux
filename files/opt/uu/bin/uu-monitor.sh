@@ -5,17 +5,20 @@
 #   1. 启动时向网易服务器查询最新插件版本，md5 与本地缓存不同则先下载更新（UPDATE_ON_START）
 #   2. 拉起 uuplugin，挂了 5 秒内重新拉起
 #   3. 插件发现新版本时会写 uu.update 标记并退出，本脚本下载新包、校验 md5、替换后重启插件
-#   4. 收到 SIGTERM 时先让插件自行退出（清理它自己加的 iptables/路由规则）
+#   4. 运行中每 UPDATE_INTERVAL 小时再查询一次，有新版先下载，等没有设备在加速时重启插件切换
+#   5. 收到 SIGTERM 时先让插件自行退出（清理它自己加的 iptables/路由规则）
 
 . /opt/uu/bin/uu-common.sh
 
 DOWNLOAD_URL="https://router.uu.163.com/api/plugin?type=h3c-"
 BACKTAR="${UU_STATE_DIR}/uu.tar.gz"
 BACKTAR_MD5="${UU_STATE_DIR}/uu.tar.gz.md5"
+RETRY_DELAY=600     # 后台检查失败（含启动检查失败）后 10 分钟重试
 
 PLUGIN_PID=""
-CHECK_PENDING=0
-LAST_CHECK=0
+NEXT_CHECK=""       # 下次后台检查的时间（/proc/uptime 秒），空 = 不再检查
+SWITCH_PENDING=0    # 缓存里是比运行中更新的插件包，等没有设备在加速时切换
+SWITCH_WAIT_LOGGED=0
 
 now() {
     cut -d. -f1 /proc/uptime
@@ -146,6 +149,9 @@ install_backtar() {
             "请检查 ${UU_FACTORYINFO} 的 productname 是否与本机架构匹配，或重新运行 install.sh"
     fi
     log "已安装插件 $(plugin_version)（${arch}$([ -n "$(plugin_qemu "$arch")" ] && echo "，qemu 模拟运行")）"
+    # 运行目录里已是缓存的（最新）版本
+    SWITCH_PENDING=0
+    SWITCH_WAIT_LOGGED=0
     return 0
 }
 
@@ -226,14 +232,13 @@ boot_update() {
             else
                 log "启动检查：插件已是最新 (md5=${REMOTE_MD5})"
             fi
-            CHECK_PENDING=0
+            schedule_check
             return 0
         fi
         [ "$(now)" -ge "$deadline" ] && break
         nap 5
     done
-    CHECK_PENDING=1
-    LAST_CHECK=$(now)
+    NEXT_CHECK=$(( $(now) + RETRY_DELAY ))
     if backtar_md5 >/dev/null; then
         log "启动检查：暂时无法连接更新服务器，先使用本地缓存版本，稍后后台重试"
     else
@@ -242,18 +247,49 @@ boot_update() {
     return 1
 }
 
-# 插件运行中：若启动时没检查成功，每 10 分钟重试一次，发现新版立即切换
-deferred_update() {
-    [ "$CHECK_PENDING" = "1" ] || return 0
-    [ $(( $(now) - LAST_CHECK )) -ge 600 ] || return 0
-    LAST_CHECK=$(now)
-    update_backtar || return 0
-    CHECK_PENDING=0
-    if [ "$UPDATED" = "1" ]; then
-        log "后台检查发现新版本，重启插件"
-        stop_acc
-        install_backtar && start_acc
+# 安排下一次定期检查：UPDATE_INTERVAL 小时后；0 = 不定期检查
+schedule_check() {
+    if [ "$UPDATE_INTERVAL" -gt 0 ]; then
+        NEXT_CHECK=$(( $(now) + UPDATE_INTERVAL * 3600 ))
+    else
+        NEXT_CHECK=""
     fi
+}
+
+# 插件把"是否有设备正在加速"写在 uu_status（1 = 有，0 = 没有），插件自身的静默升级也按这个条件等待
+devices_accelerating() {
+    local s=""
+    { read -r s < "${RUNNING_DIR}/uu_status"; } 2>/dev/null
+    [ "$s" = 1 ]
+}
+
+# 插件运行中的后台检查（主循环每分钟调用）：
+#   到点（每 UPDATE_INTERVAL 小时；启动检查或上次检查失败后每 10 分钟）向服务器查询，有新版先下载到缓存；
+#   缓存比运行中的新时，等没有设备在加速再重启插件切换，不打断正在进行的加速
+background_update() {
+    if [ -n "$NEXT_CHECK" ] && [ "$(now)" -ge "$NEXT_CHECK" ]; then
+        if update_backtar; then
+            schedule_check
+            if [ "$UPDATED" = "1" ]; then
+                log "后台检查发现新版本 (md5=${REMOTE_MD5})，已下载到本地缓存"
+                SWITCH_PENDING=1
+            fi
+        else
+            NEXT_CHECK=$(( $(now) + RETRY_DELAY ))
+        fi
+    fi
+
+    [ "$SWITCH_PENDING" = "1" ] || return 0
+    if devices_accelerating; then
+        if [ "$SWITCH_WAIT_LOGGED" != "1" ]; then
+            log "有设备正在加速，加速结束后再切换到新版本"
+            SWITCH_WAIT_LOGGED=1
+        fi
+        return 0
+    fi
+    log "切换到新版本，重启插件"
+    stop_acc
+    install_backtar && start_acc
 }
 
 # 插件退出后的处理（对应原脚本 check_acc）
@@ -264,6 +300,7 @@ check_acc() {
         log "插件请求更新 (${UPDATE_FILE})"
         stop_acc
         if update_backtar force; then
+            schedule_check
             install_backtar
         else
             log "更新失败，继续使用当前版本"
@@ -278,11 +315,16 @@ check_acc() {
             LAST_NOPKG_LOG=$(now)
         fi
         update_backtar force || return 1
-        CHECK_PENDING=0
+        schedule_check
         install_backtar || return 1
     fi
 
     stop_acc
+    # 插件崩溃或被 uuctl restart 停止时，若已下载了新版本就顺便切换
+    if [ "$SWITCH_PENDING" = "1" ]; then
+        log "切换到已下载的新版本"
+        install_backtar
+    fi
     start_acc
 }
 
@@ -299,8 +341,19 @@ stop_acc
 ensure_h3c_info
 log "LAN 网卡 ${LAN_IF}，下载类型 $(echo "$DOWNLOAD_URL" | sed 's/.*type=\([^&]*\).*/\1/')"
 
+case "$UPDATE_INTERVAL" in
+    ''|*[!0-9]*)
+        log "UPDATE_INTERVAL=${UPDATE_INTERVAL} 不是整数小时，按默认 6 小时处理"
+        UPDATE_INTERVAL=6
+        ;;
+esac
 if [ "$UPDATE_ON_START" = "1" ]; then
     boot_update
+else
+    schedule_check
+fi
+if [ "$UPDATE_INTERVAL" -gt 0 ]; then
+    log "运行中每 ${UPDATE_INTERVAL} 小时检查一次插件更新"
 fi
 # 每次启动都从缓存包重新解压，保证运行的就是刚检查过的版本
 if backtar_md5 >/dev/null; then
@@ -312,7 +365,7 @@ while :; do
     nap 1
     if check_running; then
         "${UU_HOME}/bin/uu-gateway.sh" ensure
-        deferred_update
+        background_update
         nap 60
     else
         nap 5

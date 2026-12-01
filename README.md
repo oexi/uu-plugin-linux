@@ -5,7 +5,7 @@ natively on ARM (arm64 / armv7, systemd distributions such as Debian, Ubuntu, Ar
 or as a Docker image on arm64, armv7 and x86_64.
 The box becomes a **UU bypass gateway**: point a device's gateway and DNS at it, then bind and accelerate the device in the UU console accelerator app.
 
-- Starts on boot, and checks for plugin updates on every start
+- Starts on boot, and checks for plugin updates on every start and every few hours while running
 - Configures the bypass gateway (forwarding, NAT, DNS) automatically
 - Uses the H3C-branded plugin, which accelerates consoles **and PCs** ([why](docs/why-h3c.md))
 

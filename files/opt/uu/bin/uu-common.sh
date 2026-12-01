@@ -63,6 +63,7 @@ load_conf() {
     FILTER_AAAA=1
     UPDATE_ON_START=1
     UPDATE_WAIT=120
+    UPDATE_INTERVAL=6
     # shellcheck disable=SC1090
     [ -f "$UU_CONF" ] && . "$UU_CONF"
     # Docker 镜像：容器环境变量覆盖 uu.conf（uu-docker.sh 启动时生成）

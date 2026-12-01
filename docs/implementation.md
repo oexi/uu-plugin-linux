@@ -53,9 +53,13 @@
 6. **Automatic updates**:
    - On start: query the latest package md5 from `router.uu.163.com`; if it differs from the cache, download it (primary/backup URLs),
      verify the md5 and that the package contains `uuplugin`, then replace the cache. Every start re-extracts from the cache, so the latest version always runs
-   - Network not ready at boot: wait up to `UPDATE_WAIT` seconds, then start with the cached version and retry in the background every 10 minutes,
-     switching as soon as a new version appears; without a cache, keep retrying until a download succeeds
-   - While running: when the plugin finds a new version it writes `uu.update` and exits; the monitor downloads the new package and restarts the plugin (same as the original)
+   - Network not ready at boot: wait up to `UPDATE_WAIT` seconds, then start with the cached version and retry in the background every 10 minutes;
+     without a cache, keep retrying until a download succeeds
+   - While running: when the plugin finds a new version it writes `uu.update` and exits; the monitor downloads the new package and restarts the plugin (same as the original).
+     The server does not always tell a running plugin to update, so the monitor also checks every `UPDATE_INTERVAL` hours (failed checks are retried every 10 minutes)
+   - A new version found while running is downloaded to the cache first and switched to once no device is being accelerated
+     (the plugin writes `1` to `/var/tmp/uu/uu_status` while any device is accelerated, `0` otherwise; its own silent upgrade waits for the same condition).
+     If the plugin restarts for another reason (crash, `uuctl restart`) before that, the new version is installed then
 7. **Bypass gateway** (`uu-gateway.sh`; all rules live in dedicated chains `UU_GW_IN` / `UU_GW_FWD` / `UU_GW_NAT`):
    - `net.ipv4.ip_forward=1`
    - `send_redirects` disabled: clients share the subnet with the main router, otherwise this machine would send ICMP redirects pointing clients back to the main router
