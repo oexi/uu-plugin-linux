@@ -54,7 +54,7 @@ docker exec "$NAME" iptables -S | grep -q -- '--dport 16363' || fail "插件没�
 docker exec "$NAME" uuctl status
 docker logs "$NAME" 2>&1 | tail -n 20
 
-# 停止插件后 monitor 应能重新拉起（pkill -x 能按进程名找到模拟运行的插件）
+# 停止插件后 monitor 应能重新拉起（uuctl 能按 /proc/PID/comm 找到模拟运行的插件）
 old=$(docker exec "$NAME" cat /var/run/uuplugin.pid)
 docker exec "$NAME" uuctl restart
 t=0

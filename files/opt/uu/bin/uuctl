@@ -26,7 +26,7 @@ cmd_status() {
         echo "DNS 服务:   $(systemctl is-active uu-dns.service)"
     else
         echo "运行方式:   Docker 容器"
-        echo "DNS 服务:   $(pgrep -x dnsmasq >/dev/null && echo 运行中 || echo 未运行)"
+        echo "DNS 服务:   $([ -n "$(comm_pids dnsmasq)" ] && echo 运行中 || echo 未运行)"
     fi
     echo "插件进程:   ${pid:-未运行}"
     echo "插件版本:   ${ver:-未知}"
@@ -45,9 +45,12 @@ cmd_update() {
     if under_systemd; then
         systemctl is-active -q uu.service || { echo "uu 服务未运行"; exit 1; }
     fi
-    # 插件自身发现新版时也是写这个标记并退出
+    # 插件自身发现新版时也是写这个标记并退出；monitor 发现插件退出后按标记重新下载
     touch "${RUNNING_DIR}/${UPDATE_FILE}"
-    pkill -x uuplugin
+    if ! kill_comm TERM "$PLUGIN_EXE"; then
+        echo "没有找到运行中的 ${PLUGIN_EXE} 进程；已写入更新标记，monitor 拉起插件前会先更新，查看进度: uuctl log"
+        exit 1
+    fi
     echo "已触发更新，查看进度: uuctl log"
 }
 
@@ -58,7 +61,10 @@ container_cmd() {
         log)     exec tail -n 50 -F "${UU_LOG_FILE:-/var/log/uu.log}" ;;
         restart)
             # monitor 每分钟检查一次，发现插件退出后重新拉起
-            pkill -x uuplugin
+            if ! kill_comm TERM "$PLUGIN_EXE"; then
+                echo "没有找到运行中的 ${PLUGIN_EXE} 进程，monitor 会在 1 分钟内拉起，查看进度: uuctl log"
+                exit 1
+            fi
             echo "已停止插件，1 分钟内会自动重新拉起，查看进度: uuctl log"
             ;;
         update)  cmd_update ;;

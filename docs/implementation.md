@@ -45,7 +45,10 @@
    `lan_ifname` key; after every extraction/update the monitor writes `lan_ifname=<LAN_IF>` into `uu.conf`,
    and the `brctl` shim returns nothing. Plain interfaces (eth0/end0 etc.) do not need to be turned into bridges.
 5. **Process detection**: the original script parsed busybox `ps` output; this one reads `/proc/<pid>` (note that the kernel
-   truncates the process name of `xuplugin-guardian` to 15 characters: `xuplugin-guardi`). The original bug that deleted `h3c_info`
+   truncates the process name of `xuplugin-guardian` to 15 characters: `xuplugin-guardi`).
+   Processes are also found and signalled by `/proc/<pid>/comm` instead of `pkill -x`: busybox `pkill` (Docker image) first searches
+   argv[0], and once the name is found as a substring (`./uuplugin`) it never compares the process name, so `-x` misses the plugin on arm64 / armv7.
+   The original bug that deleted `h3c_info`
    (already fixed in the OpenWrt port) is avoided here as well: `h3c_info` is kept and refreshed from `/etc/uu/factoryinfo` before every start.
 6. **Automatic updates**:
    - On start: query the latest package md5 from `router.uu.163.com`; if it differs from the cache, download it (primary/backup URLs),

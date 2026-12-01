@@ -200,12 +200,12 @@ stop_acc() {
         done
         pid_alive "$p" && kill -KILL "$p" 2>/dev/null
     fi
-    # 兜底：清理残留进程（包括上一次运行遗留的）
-    pkill -x "$PLUGIN_EXE" 2>/dev/null
-    pkill -x "$GUARDIAN_COMM" 2>/dev/null
+    # 兜底：按进程名清理残留进程（包括上一次运行遗留的）
+    kill_comm TERM "$PLUGIN_EXE"
+    kill_comm TERM "$GUARDIAN_COMM"
     sleep 0.5
-    pkill -KILL -x "$PLUGIN_EXE" 2>/dev/null
-    pkill -KILL -x "$GUARDIAN_COMM" 2>/dev/null
+    kill_comm KILL "$PLUGIN_EXE"
+    kill_comm KILL "$GUARDIAN_COMM"
     PLUGIN_PID=""
 }
 

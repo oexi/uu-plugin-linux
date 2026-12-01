@@ -14,7 +14,7 @@ H3C_INFO="/var/tmp/uu/h3c_info"
 PID_FILE="/var/run/uuplugin.pid"
 LANDEV_FILE="/var/run/landevname.txt"
 PLUGIN_EXE="uuplugin"
-# 内核进程名最长 15 个字符，xuplugin-guardian 显示为 xuplugin-guardi（pkill -x 按这个匹配）
+# 内核进程名最长 15 个字符，xuplugin-guardian 显示为 xuplugin-guardi（comm_pids 按这个匹配）
 GUARDIAN_COMM="xuplugin-guardi"
 PLUGIN_CONF="uu.conf"
 UPDATE_FILE="uu.update"
@@ -24,6 +24,29 @@ log() {
     echo "$*"
     [ -n "$UU_LOG_FILE" ] && echo "$(date '+%F %T') $*" >> "$UU_LOG_FILE"
     return 0
+}
+
+# 输出进程名（/proc/PID/comm）等于 $1 的所有 pid。
+# 不用 pgrep/pkill -x：Docker 镜像里是 busybox 版，它先在 argv[0] 里搜索，搜到子串（"./uuplugin"）
+# 就不再比较进程名，-x 的整串匹配随之失败，arm64 / armv7 镜像里 pkill -x uuplugin 永远找不到插件
+comm_pids() {
+    local f c
+    for f in /proc/[0-9]*/comm; do
+        c=""
+        { read -r c < "$f"; } 2>/dev/null
+        [ "$c" = "$1" ] || continue
+        f=${f#/proc/}
+        echo "${f%/comm}"
+    done
+}
+
+# 给进程名等于 $2 的所有进程发信号 $1（TERM、KILL 等）；至少一个进程收到时返回 0
+kill_comm() {
+    local p rc=1
+    for p in $(comm_pids "$2"); do
+        kill -"$1" "$p" 2>/dev/null && rc=0
+    done
+    return $rc
 }
 
 # 是否由 systemd 管理（否则是 Docker 镜像，由 uu-docker.sh 管理）
