@@ -292,9 +292,24 @@ background_update() {
     install_backtar && start_acc
 }
 
+# 插件的 AB 测试升级（服务器下发 ABTEST UPGRADE）把新版本解压到插件写死的 /tmp/uu 后自行退出，不写 uu.update。
+# 本脚本不接管这种升级，仍运行 RUNNING_DIR 里的版本；这里只在 /tmp/uu 出现（新的）插件时记一条日志
+AB_DIR="/tmp/uu"
+AB_SEEN=""
+log_ab_upgrade() {
+    [ -f "${AB_DIR}/${PLUGIN_EXE}" ] || return 0
+    local sum ver
+    sum=$(file_md5 "${AB_DIR}/${PLUGIN_EXE}")
+    [ "$sum" = "$AB_SEEN" ] && return 0
+    AB_SEEN=$sum
+    ver=$(sed -n 's/^version=//p' "${AB_DIR}/${PLUGIN_CONF}" 2>/dev/null)
+    log "检测到插件 AB 测试升级留下的插件 ${ver:-（版本未知）}（${AB_DIR}，md5=${sum}），本脚本不接管这种升级，继续运行 $(plugin_version)"
+}
+
 # 插件退出后的处理（对应原脚本 check_acc）
 check_acc() {
     check_running && return 0
+    log_ab_upgrade
 
     if [ -f "${RUNNING_DIR}/${UPDATE_FILE}" ]; then
         log "插件请求更新 (${UPDATE_FILE})"

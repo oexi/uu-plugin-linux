@@ -60,6 +60,9 @@
    - A new version found while running is downloaded to the cache first and switched to once no device is being accelerated
      (the plugin writes `1` to `/var/tmp/uu/uu_status` while any device is accelerated, `0` otherwise; its own silent upgrade waits for the same condition).
      If the plugin restarts for another reason (crash, `uuctl restart`) before that, the new version is installed then
+   - AB-test upgrades are not taken over: on the server's `ABTEST UPGRADE` command the plugin downloads a package itself, extracts it into its
+     hard-coded `/tmp/uu` (checking it with `uuplugin -v`) and exits without writing `uu.update`, while the monitor keeps running the version in `/var/tmp/uu`.
+     This has not been seen in practice; when the monitor finds a (new) `uuplugin` in `/tmp/uu` after the plugin exits, it only logs it
 7. **Bypass gateway** (`uu-gateway.sh`; all rules live in dedicated chains `UU_GW_IN` / `UU_GW_FWD` / `UU_GW_NAT`):
    - `net.ipv4.ip_forward=1`
    - `send_redirects` disabled: clients share the subnet with the main router, otherwise this machine would send ICMP redirects pointing clients back to the main router
