@@ -7,7 +7,7 @@ Verified on Ubuntu 24.04 arm64 and armhf (systemd containers + simulated LAN):
 - Update on start (a stale cache is replaced with v14.9.4 automatically)
 - Re-download and restart after the plugin requests an update (`uu.update`)
 - Booting offline (starts from the cache if present; without a cache, keeps retrying and starts once the network is back)
-- The plugin connects to NetEase's servers (`106.2.95.34:16000`) with `uu_status=0`; the iptables self-test rules are added/removed correctly
+- The plugin connects to NetEase's servers (`106.2.95.34:16000`); the iptables self-test rules are added/removed correctly
 - LAN clients with gateway/DNS pointed at this machine get internet access (including with a FORWARD DROP policy) and DNS resolution
 - Firewall rules are restored within a minute after being deleted; stopping the service removes the plugin and all gateway rules
 - armv7 (H3C BX54 plugin, 32-bit ARM userland): install, login to NetEase's servers, LAN client internet and DNS via this machine,
@@ -19,7 +19,7 @@ Verified on Ubuntu 24.04 arm64 and armhf (systemd containers + simulated LAN):
 
 Docker image (Docker on an arm64 host, container on a bridge network as the LAN):
 
-- arm64 and arm/v7 images: SN file generated on first start, plugin downloaded and logged in (`uu_status=0`), plugin iptables rules added
+- arm64 and arm/v7 images: SN file generated on first start, plugin downloaded and logged in, plugin iptables rules added
 - `--privileged` (like RouterOS) and unprivileged (`NET_ADMIN` + `/dev/net/tun` + `--sysctl`); nft and legacy iptables backends
 - A LAN client with gateway/DNS pointed at the container gets internet access; AAAA filtering; environment variables override `uu.conf`
 - Restart reuses the cached package from `/etc/uu/cache`; an SN file with the wrong `productname` is corrected and the right plugin downloaded;
@@ -31,12 +31,13 @@ Docker image (Docker on an arm64 host, container on a bridge network as the LAN)
 - Update checks while running: the real `uu-monitor.sh` in Alpine and Debian containers against a simulated update API and plugin
   (intervals shortened): a new version is downloaded, the switch waits while `uu_status` is `1` and happens once it is `0`;
   unreachable server retried; `UPDATE_INTERVAL=0` only checks on start; a downloaded version is installed on `uuctl restart`; `uuctl update` re-downloads
-- Not verified: periodic checks against NetEase's real server when it publishes a new version; macvlan (`docker-compose.yml`)
+- Not verified: periodic checks against NetEase's real server when it publishes a new version; that `uu_status` reads `1`
+  while a real device is accelerated (taken from the plugin binary, v14.14.4); macvlan (`docker-compose.yml`)
 
 amd64 image (QEMU emulation, see [x86_64](x86_64.md)):
 
 - Same image layout built for arm64 (the plugin still runs through the bundled `qemu-aarch64`): plugin downloaded, started under QEMU
-  together with the guardian (`/proc/PID/exe` is QEMU, process names `uuplugin` / `xuplugin-guardi`), logged in (`uu_status=0`),
+  together with the guardian (`/proc/PID/exe` is QEMU, process names `uuplugin` / `xuplugin-guardi`), logged in,
   plugin iptables rules added, `uuctl restart` and `docker stop` work
 - Patched vs. stock QEMU with a test program: `SO_MARK`, `IP_MTU`, `IP_TRANSPARENT`, `SO_ORIGINAL_DST` and `NETLINK_NETFILTER` only work with the patch;
   TUN creation and interface ioctls work with both
